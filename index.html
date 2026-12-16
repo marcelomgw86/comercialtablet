@@ -112,7 +112,6 @@ th,td{overflow-wrap:anywhere}
 #v-base .card{overflow:hidden}
 #v-base .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
 @media (max-width:1024px){
-  /* Tablet em pé: a tabela rola SÓ dentro do card, a página não rola para o lado */
   #tBase{table-layout:auto;min-width:780px}
   #tBase th:first-child,#tBase td:first-child{min-width:190px;width:auto}
   #tBase th.r,#tBase td.r{min-width:76px;width:auto}
@@ -303,8 +302,8 @@ input[type=range]{flex:1;accent-color:#82BF4C;height:28px}
 <div class="field"><label for="desc">Desconto sobre gestão (%)</label>
 <div class="row"><input type="range" id="dr" min="0" max="5" step="0.5" aria-label="Desconto"><input class="box num" id="desc" type="number" min="0" step="0.5" inputmode="decimal"></div>
 <p class="muted" id="dHint" style="margin:8px 0 0;font-size:13px"></p>
-<div class="unlock" id="unlockBox"><button type="button" class="btnUnlock" id="btnUnlock">🔓 Liberar desconto acima de 5%</button><button type="button" class="btnLock" id="btnLock">🔒 Bloquear novamente</button><span class="badge" id="unlockBadge">Desconto ampliado liberado • até 100%</span></div></div>
-<div class="modal" id="pwdModal" aria-hidden="true"><div class="modalBox"><h2>Desconto acima de 5%</h2><p class="muted" style="font-size:14px">Informe a senha de liberação para usar de 6% a 100% nesta simulação.</p><label for="pwdInput" style="font-size:13px;font-weight:700">Senha</label><input type="password" id="pwdInput" autocomplete="off" placeholder="Digite a senha"><div class="modalErr" id="pwdErr"></div><div class="modalBtns"><button type="button" class="btnLock" id="pwdCancel" style="display:inline-block">Cancelar</button><button type="button" class="btnUnlock" id="pwdOk" style="background:var(--dk);color:#fff;border-color:var(--dk)">Liberar</button></div></div></div>
+<div class="unlock" id="unlockBox"><div id="loginBox" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"></div></div></div>
+<div class="modal" id="loginModal" aria-hidden="true"><div class="modalBox"><h2>Login do vendedor</h2><p class="muted" style="font-size:14px">Use o e-mail e a senha cadastrados. Seus limites de vidas e desconto vêm da sua categoria.</p><label for="loginEmail" style="font-size:13px;font-weight:700">E-mail</label><input type="email" id="loginEmail" autocomplete="username" placeholder="voce@ativamedicina.com.br"><label for="loginSenha" style="font-size:13px;font-weight:700">Senha</label><input type="password" id="loginSenha" autocomplete="current-password" placeholder="Digite sua senha"><div class="modalErr" id="loginErr"></div><div class="modalBtns"><button type="button" class="btnLock" id="loginCancel" style="display:inline-block">Cancelar</button><button type="button" class="btnUnlock" id="loginOk" style="background:var(--dk);color:#fff;border-color:var(--dk)">Entrar</button></div></div></div>
 </div>
 <div>
 <div class="res" aria-live="polite">
@@ -368,7 +367,10 @@ const F=['01 a 10','11 a 20','21 a 30','31 a 50','51 a 100'];
 const P=D.p.slice(0,7),AL=D.p.slice(7,10);
 const COL=['#286A4E','#82BF4C','#3f8f8a','#9aa49d','#c3a43b','#5c7f3a','#1b4d38'];
 const AUT=0.05;
-const SENHA_LIBERACAO='ativa2027'; // <-- TROQUE AQUI a senha de liberação do desconto ampliado
+const API_URL='https://script.google.com/macros/s/AKfycbxBqSI72lB_TrzQE1xvZ9VjfgyieWwe2JRw4r3GGNbHt9bXhm8hYvmbsuxrjsMONVCv/exec';
+/* Sessao via Apps Script. Nenhuma senha fica neste HTML. */
+let sessao=null;
+try{sessao=JSON.parse(sessionStorage.getItem('ativa27:sessao')||'null')}catch(e){sessao=null}
 let desbloqueado=false;
 const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -429,20 +431,23 @@ $('vr').oninput=e=>setN(+e.target.value);
 $('vidas').oninput=e=>{sim.n=e.target.value===''?NaN:+e.target.value;simRender(true)};
 $('dr').oninput=e=>{sim.d=+e.target.value;simRender()};
 $('desc').oninput=e=>{sim.d=e.target.value===''?0:+e.target.value;simRender(true)};
-$('reset').onclick=()=>{sim.sel=[0];sim.n=10;sim.d=0;desbloqueado=false;simRender()};
+$('reset').onclick=()=>{sim.sel=[0];sim.n=10;sim.d=0;simRender()};
 let last='';
 function simRender(typing){
-const sel=(sim.sel&&sim.sel.length?sim.sel:[0]),n=sim.n,gest=sel.some(i=>i<2),dmax=gest?(desbloqueado?1:AUT):0,d=(sim.d||0)/100;
+const sel=(sim.sel&&sim.sel.length?sim.sel:[0]),n=sim.n,gest=sel.some(i=>i<2),dmax=gest?(sessao?Math.min(sessao.max_desconto,100)/100:AUT):0,d=(sim.d||0)/100;
 document.querySelectorAll('#plist input').forEach(c=>c.checked=sel.includes(+c.value));
 $('selCount').innerHTML=sel.length===1?`Selecionado: <b>${esc(P[sel[0]].n)}</b>`:`Selecionados: <b>${sel.length} produtos</b> — valores somados`;
 $('vr').value=Math.min(120,Math.max(1,n||1));if(!typing)$('vidas').value=Number.isFinite(n)?n:'';
 $('dr').max=dmax*100;$('dr').disabled=!gest;$('dr').value=sim.d;if(!typing)$('desc').value=sim.d;$('desc').disabled=!gest;
-$('dHint').textContent=gest?(desbloqueado?`Desconto ampliado liberado: até ${dmax*100}%.`:`Autonomia nesta linha: até ${dmax*100}%.`):'Condição de desconto para esta linha não especificada na proposta.';
-$('unlockBox')?.classList.toggle('unlocked',desbloqueado);
+$('dHint').textContent=gest?(sessao?`Logado como ${sessao.nome} (${sessao.categoria}): até ${dmax*100}% de desconto e ${sessao.max_vidas} vidas.`:`Faça login para usar seu limite de desconto e vidas.`):'Condição de desconto para esta linha não especificada na proposta.';
+if($('loginBox'))$('loginBox').innerHTML=sessao?`<span class="badge" id="unlockBadge" style="display:inline-block">Logado: ${esc(sessao.nome)} - ${esc(sessao.categoria)} - até ${sessao.max_desconto}% - até ${sessao.max_vidas} vidas</span><button type="button" class="btnLock" id="btnLogout" style="display:inline-block">Sair</button>`:`<button type="button" class="btnUnlock" id="btnLogin">Fazer login</button><span class="muted" style="font-size:13px">Sem login, o simulador usa 5% e 100 vidas.</span>`;
+var _lo=$('btnLogout');if(_lo)_lo.onclick=sairLogin;
+var _li=$('btnLogin');if(_li)_li.onclick=abrirLogin;
 const valid=Number.isInteger(n)&&n>=1&&n<=100,fi=valid?fIdx(n):-1;
 document.querySelectorAll('#ticks div').forEach((t,i)=>t.classList.toggle('on',i===fi));
 let msg='',bad=false;
 if(!sel.length){msg='Selecione pelo menos um produto.';bad=true}
+else if(sessao&&n>sessao.max_vidas){msg='Sua categoria permite no máximo '+sessao.max_vidas+' vidas.';bad=true}
 else if(n>100){msg='Acima de 100 vidas: cotação com o gerente.';bad=true}
 else if(!valid){msg='Informe uma quantidade inteira de 1 a 100.';bad=true}
 else if(d<0||d>dmax+1e-9){msg='Desconto fora da autonomia informada.';bad=true}
@@ -471,17 +476,33 @@ store.set('sim',sim);if(typeof propRender==='function')propRender();}
 async function copy(txt,btn){const o=btn.textContent;try{await navigator.clipboard.writeText(txt);btn.textContent='Copiado'}catch(e){btn.textContent='Não foi possível copiar'}setTimeout(()=>btn.textContent=o,1600)}
 $('copy').onclick=e=>{if(last)copy(last,e.currentTarget)};
 
-/* desbloqueio de desconto 6% a 100% */
-function abrirModal(){$('pwdInput').value='';$('pwdErr').textContent='';$('pwdInput').classList.remove('err');$('pwdModal').classList.add('open');$('pwdModal').setAttribute('aria-hidden','false');setTimeout(()=>$('pwdInput').focus(),50)}
-function fecharModal(){$('pwdModal').classList.remove('open');$('pwdModal').setAttribute('aria-hidden','true')}
-function tentarLiberar(){if($('pwdInput').value===(SENHA_LIBERACAO)){desbloqueado=true;fecharModal();simRender()}else{$('pwdErr').textContent='Senha incorreta. Tente novamente.';$('pwdInput').classList.add('err');$('pwdInput').select()}}
-$('btnUnlock').onclick=abrirModal;
-$('pwdCancel').onclick=fecharModal;
-$('pwdOk').onclick=tentarLiberar;
-$('pwdInput').addEventListener('keydown',e=>{if(e.key==='Enter')tentarLiberar();if(e.key==='Escape')fecharModal()});
-$('pwdModal').addEventListener('click',e=>{if(e.target===$('pwdModal'))fecharModal()});
-$('btnLock').onclick=()=>{desbloqueado=false;if(sim.d>5)sim.d=5;simRender()};
-
+/* login via Apps Script - nenhuma senha fica neste HTML */
+async function apiPost(payload){
+  const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)});
+  return r.json();
+}
+function abrirLogin(){$('loginEmail').value='';$('loginSenha').value='';$('loginErr').textContent='';$('loginSenha').classList.remove('err');$('loginModal').classList.add('open');$('loginModal').setAttribute('aria-hidden','false');setTimeout(()=>$('loginEmail').focus(),50)}
+function fecharLogin(){$('loginModal').classList.remove('open');$('loginModal').setAttribute('aria-hidden','true')}
+async function tentarLogin(){
+  const email=$('loginEmail').value.trim(), senha=$('loginSenha').value;
+  if(!email||!senha){$('loginErr').textContent='Informe e-mail e senha.';return}
+  $('loginOk').textContent='Entrando...'; $('loginOk').disabled=true;
+  try{
+    const dados=await apiPost({acao:'login',email:email,senha:senha});
+    if(!dados.ok){$('loginErr').textContent=dados.erro||'Usuário ou senha inválidos.';$('loginSenha').classList.add('err');$('loginSenha').select();return}
+    sessao={token:dados.token,nome:dados.nome,categoria:dados.categoria,max_vidas:dados.max_vidas,max_desconto:dados.max_desconto};
+    sessionStorage.setItem('ativa27:sessao',JSON.stringify(sessao));
+    if(sim.d>sessao.max_desconto)sim.d=sessao.max_desconto;
+    fecharLogin(); simRender(); alert('Bem-vindo, '+sessao.nome+'! Categoria: '+sessao.categoria+'.');
+  }catch(e){$('loginErr').textContent='Não foi possível conectar. Tente novamente.'}
+  finally{$('loginOk').textContent='Entrar';$('loginOk').disabled=false}
+}
+function sairLogin(){sessao=null;sessionStorage.removeItem('ativa27:sessao');if(sim.d>5)sim.d=5;simRender();}
+$('loginCancel').onclick=fecharLogin;
+$('loginOk').onclick=tentarLogin;
+$('loginSenha').addEventListener('keydown',e=>{if(e.key==='Enter')tentarLogin();if(e.key==='Escape')fecharLogin()});
+$('loginModal').addEventListener('click',e=>{if(e.target===$('loginModal'))fecharLogin()});
+if(!sessao)setTimeout(abrirLogin,400);
 
 /* proposta - modelo do marketing, dados inseridos */
 const prop=Object.assign({razao:'',cnpj:'',email:'',contato:'',obs:''},store.get('prop',{}));
@@ -490,14 +511,28 @@ function propSave(){store.set('prop',propData());}
 function maskCnpj(v){v=v.replace(/\D/g,'').slice(0,14);return v.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2}\.\d{3})(\d)/,'$1.$2').replace(/^(\d{2}\.\d{3}\.\d{3})(\d)/,'$1/$2').replace(/^(\d{2}\.\d{3}\.\d{3}\/\d{4})(\d)/,'$1-$2');}
 ['propRazao','propCnpj','propEmail','propContato','propObs'].forEach(function(id){$(id).value=prop[id]||'';$(id).addEventListener('input',function(){if(id==='propCnpj')$(id).value=maskCnpj($(id).value);propSave();propRender();});});
 $('propClear').onclick=function(){['propRazao','propCnpj','propEmail','propContato','propObs'].forEach(function(id){$(id).value='';});propSave();propRender();};
-$('propPrint').onclick=function(){propSave();propRender();window.print();};
+$('propPrint').onclick=async function(){
+  propSave(); propRender();
+  if(!sessao){alert('Faça login antes de gerar a proposta.');abrirLogin();return;}
+  const r=propCalc();
+  if(!r.valid){alert('Confira a simulação antes de gerar a proposta.');return;}
+  $('propPrint').textContent='Validando...'; $('propPrint').disabled=true;
+  try{
+    const dados=await apiPost({acao:'gerar_proposta',token:sessao.token,cliente:(propData().razao||''),vidas:r.n,desconto:(sim.d||0),total:r.tot});
+    if(!dados.ok){alert(dados.erro||'Proposta não validada.');return;}
+    window.__propCodigo=dados.codigo;
+    alert('Proposta validada e salva: '+dados.codigo);
+    window.print();
+  }catch(e){alert('Não foi possível validar a proposta. Tente novamente.')}
+  finally{$('propPrint').textContent='Imprimir / salvar em PDF';$('propPrint').disabled=false;}
+};
 function propCalc(){
 var d=propData(),sel=(sim.sel&&sim.sel.length?sim.sel:[0]),n=sim.n,valid=Number.isInteger(n)&&n>=1&&n<=100,fi=valid?fIdx(n):-1,desc=(sim.d||0)/100;
 var items=valid?sel.map(function(i){var tt=P[i].v[fi],vv=tt*(1-desc);return{prod:P[i],t:tt,v:vv,sub:Math.round(vv*n*100)/100};}):[];
 var somaT=valid?items.reduce(function(a,x){return a+x.t;},0):0;
 var somaV=valid?items.reduce(function(a,x){return a+x.v;},0):0;
 var tot=valid?Math.round(somaV*n*100)/100:0;
-var txt='PROPOSTA COMERCIAL - ATIVA MEDICINA - 2027\n\nCliente: '+(d.razao||'[preencher razao social]')+'\nCNPJ: '+(d.cnpj||'[preencher CNPJ]')+'\nE-mail: '+(d.email||'[preencher e-mail]')+'\nContato: '+(d.contato||'[preencher nome de contato]')+'\n\nTrabalhadores: '+(valid?n+' (faixa '+F[fi]+')':'[verificar no simulador]')+'\nProdutos:\n'+(items.map(function(x){return '- '+x.prod.n+': '+brl(x.t)+'/vida, com desconto '+brl(x.v)+'/vida, subtotal '+brl(x.sub);}).join('\n')||'[selecione produtos no simulador]')+'\nSoma da tabela por vida: '+brl(somaT)+'\nDesconto sobre o total: '+(desc*100).toLocaleString('pt-BR')+'%\nSoma por vida com desconto: '+brl(somaV)+'\nTotal: '+brl(tot)+(d.obs?'\n\nObservacoes: '+d.obs:'')+'\n\nNao inclui ASO, laudos ou exames. Valores sujeitos a validacao comercial.';
+var txt='PROPOSTA COMERCIAL - ATIVA MEDICINA - 2027'+(window.__propCodigo?'\nCódigo: '+window.__propCodigo:'')+'\n\nCliente: '+(d.razao||'[preencher razao social]')+'\nCNPJ: '+(d.cnpj||'[preencher CNPJ]')+'\nE-mail: '+(d.email||'[preencher e-mail]')+'\nContato: '+(d.contato||'[preencher nome de contato]')+'\n\nTrabalhadores: '+(valid?n+' (faixa '+F[fi]+')':'[verificar no simulador]')+'\nProdutos:\n'+(items.map(function(x){return '- '+x.prod.n+': '+brl(x.t)+'/vida, com desconto '+brl(x.v)+'/vida, subtotal '+brl(x.sub);}).join('\n')||'[selecione produtos no simulador]')+'\nSoma da tabela por vida: '+brl(somaT)+'\nDesconto sobre o total: '+(desc*100).toLocaleString('pt-BR')+'%\nSoma por vida com desconto: '+brl(somaV)+'\nTotal: '+brl(tot)+(d.obs?'\n\nObservacoes: '+d.obs:'')+'\n\nNao inclui ASO, laudos ou exames. Valores sujeitos a validacao comercial.';
 var out={};out.data=d;out.valid=valid;out.n=n;out.fi=fi;out.items=items;out.somaT=somaT;out.somaV=somaV;out.tot=tot;out.txt=txt;return out;
 }
 function propRender(){
